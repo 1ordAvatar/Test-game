@@ -150,6 +150,20 @@
   const camX = () => 0;
   const PLAYER_A = Math.PI / 2;
   const TR = 1.6;
+  const wrapPI = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI;
+  const MORPH_KEYS = [[0, 1], [450, 1], [670, 0], [970, 0], [1190, -1], [1640, -1], [1860, 0], [2160, 0], [2380, 1]];
+  const MORPH_CYCLE = 2380;
+  function morphG(zeta) {
+    let t = zeta % MORPH_CYCLE;
+    if (t < 0) t += MORPH_CYCLE;
+    for (let i = 1; i < MORPH_KEYS.length; i++) {
+      const a = MORPH_KEYS[i - 1];
+      const b = MORPH_KEYS[i];
+      if (t <= b[0]) return lerp(a[1], b[1], smooth((t - a[0]) / (b[0] - a[0])));
+    }
+    return 1;
+  }
+  const kappaAt = (zeta) => morphG(zeta) / TR;
   const playerR = () => clamp((H * 0.8 - CY) / (F / CFG.playerZ), 0.2, TR * 0.85);
   const angDiff = (a, b) => {
     let d = (a - b) % TAU;
@@ -157,6 +171,27 @@
     if (d < -Math.PI) d += TAU;
     return Math.abs(d);
   };
+  function surf(z, phi, h) {
+    const zz = Math.max(z, CFG.zNear * 0.9);
+    const kp = kappaAt(state.travel + zz);
+    const sl = phi * TR;
+    const ks = kp * sl;
+    let x;
+    let yd;
+    if (Math.abs(kp) < 1e-3) {
+      const k2 = ks * ks;
+      x = -sl * (1 - k2 / 6) + h * ks;
+      yd = TR - kp * sl * sl * 0.5 * (1 - k2 / 12) - h * (1 - k2 / 2);
+    } else {
+      const sn = Math.sin(ks);
+      const cs = Math.cos(ks);
+      x = -sn / kp + h * sn;
+      yd = TR - (1 - cs) / kp - h * cs;
+    }
+    const sc = F / zz;
+    return [CX + shakeX + (curveX(zz) + x) * sc, CY + shakeY + (curveY(zz) + yd) * sc];
+  }
+
   const projX = (x, z) => CX + shakeX + (x - camX()) * (F / z);
   const projY = (y, z) => CY + shakeY + y * (F / z);
 
@@ -733,9 +768,8 @@
     state.boost = 1;
     state.gates++;
     if (state.mode === 'trial') state.timeLeft = Math.min(state.timeLeft + 3.4, 99);
-    const sa = wall.safe + state.rot;
-    const x = projX(curveX(wall.z) + Math.cos(sa) * playerR(), wall.z);
-    const y = projY(curveY(wall.z) + Math.sin(sa) * playerR(), wall.z);
+    const x = CX + shakeX + curveX(CFG.playerZ) * (F / CFG.playerZ);
+    const y = CY + shakeY + (curveY(CFG.playerZ) + playerR()) * (F / CFG.playerZ);
     burst(x, y, colors().accent, 16, 240);
     flash(0.22, colors().accent);
     Sound.gate();
@@ -744,8 +778,8 @@
   function onHit(wall) {
     state.crashes++;
     shake(16);
-    const x = projX(curveX(wall.z), wall.z) + Math.cos(PLAYER_A) * playerR() * (F / wall.z);
-    const y = projY(curveY(wall.z), wall.z) + Math.sin(PLAYER_A) * playerR() * (F / wall.z);
+    const x = CX + shakeX + curveX(CFG.playerZ) * (F / CFG.playerZ);
+    const y = CY + shakeY + (curveY(CFG.playerZ) + playerR()) * (F / CFG.playerZ);
     burst(x, y, [255, 255, 255], 26, 340);
     Sound.crash();
 
@@ -897,8 +931,12 @@
 
   /* ---------------------------------------------------------------- render */
 
-  const rX = new Float32Array(CFG.ringMax * CFG.seg);
-  const rY = new Float32Array(CFG.ringMax * CFG.seg);
+  const SV = CFG.seg + 1;
+  const NL = 8;
+  const rX = new Float32Array(CFG.ringMax * SV);
+  const rY = new Float32Array(CFG.ringMax * SV);
+  const lX = new Float32Array(CFG.ringMax * NL);
+  const lY = new Float32Array(CFG.ringMax * NL);
   const rBand = new Int8Array(CFG.ringMax);
   let rCount = 0;
   let themeLight = false;
@@ -921,25 +959,22 @@
   function drawTunnel(col) {
     const near = CFG.zNear;
     const scroll = state.travel % CFG.ringSpacing;
-    const roll = state.rot;
     rCount = 0;
 
     for (let k = 0; k < CFG.ringMax; k++) {
       const z = near + k * CFG.ringSpacing - scroll;
       if (z < near * 0.92) continue;
-      const rad = TR * (1 + 0.03 * Math.sin(z * 0.11 - state.travel * 0.45));
-      const ang = roll;
-      const ca = Math.cos(ang);
-      const sa = Math.sin(ang);
-      const ox = curveX(z);
-      const oy = curveY(z);
-      const s = F / z;
-      const base = rCount * CFG.seg;
-      for (let i = 0; i < CFG.seg; i++) {
-        const px = CROSS[i * 2] * rad;
-        const py = CROSS[i * 2 + 1] * rad;
-        rX[base + i] = CX + shakeX + (ox + px * ca - py * sa - camX()) * s;
-        rY[base + i] = CY + shakeY + (oy + px * sa + py * ca) * s;
+      const hw = -TR * 0.03 * Math.sin(z * 0.11 - state.travel * 0.45);
+      const base = rCount * SV;
+      for (let i = 0; i <= CFG.seg; i++) {
+        const q = surf(z, -Math.PI + (i / CFG.seg) * TAU, hw);
+        rX[base + i] = q[0];
+        rY[base + i] = q[1];
+      }
+      for (let m = 0; m < NL; m++) {
+        const q = surf(z, wrapPI((m * TAU) / NL + state.rot), 0);
+        lX[rCount * NL + m] = q[0];
+        lY[rCount * NL + m] = q[1];
       }
       const a = clamp(1 - (z - near) / RANGE, 0, 1);
       rBand[rCount] = Math.min(NB - 1, Math.floor(a * NB));
@@ -967,19 +1002,16 @@
       ctx.beginPath();
       for (let j = 0; j < rCount; j++) {
         if (rBand[j] !== b) continue;
-        const base = j * CFG.seg;
+        const base = j * SV;
         ctx.moveTo(rX[base], rY[base]);
-        for (let i = 1; i < CFG.seg; i++) ctx.lineTo(rX[base + i], rY[base + i]);
-        ctx.closePath();
+        for (let i = 1; i <= CFG.seg; i++) ctx.lineTo(rX[base + i], rY[base + i]);
       }
       if (LONG_LINES && zMid > 13)
       for (let j = 0; j < rCount - 1; j++) {
         if (rBand[j] !== b || rBand[j + 1] !== b) continue;
-        const b0 = j * CFG.seg;
-        const b1 = (j + 1) * CFG.seg;
-        for (let i = 0; i < CFG.seg; i += 3) {
-          ctx.moveTo(rX[b0 + i], rY[b0 + i]);
-          ctx.lineTo(rX[b1 + i], rY[b1 + i]);
+        for (let m = 0; m < NL; m++) {
+          ctx.moveTo(lX[j * NL + m], lY[j * NL + m]);
+          ctx.lineTo(lX[(j + 1) * NL + m], lY[(j + 1) * NL + m]);
         }
       }
       ctx.lineJoin = 'round';
@@ -1009,20 +1041,13 @@
       const z = p.z;
       if (z < CFG.zNear) continue;
       const a = clamp(1 - (z - CFG.zNear) / RANGE, 0, 1);
-      const s = F / z;
-      const cr = Math.cos(state.rot);
-      const sr = Math.sin(state.rot);
-      const rx = p.x * cr - p.y * sr;
-      const ry = p.x * sr + p.y * cr;
-      const x = projX(curveX(z) + rx, z);
-      const y = projY(curveY(z) + ry, z);
-      const s2 = F / Math.min(z + len, z * 1.6);
-      const x2 = projX(curveX(z + len) + rx, z + len);
-      const y2 = projY(curveY(z + len) + ry, z + len);
+      const phi = wrapPI(p.a + state.rot - Math.PI / 2);
+      const q1 = surf(z, phi, p.h);
+      const q2 = surf(z + len, phi, p.h);
       ctx.globalAlpha = a * 0.4;
       ctx.beginPath();
-      ctx.moveTo(x, y);
-      ctx.lineTo(x2, y2);
+      ctx.moveTo(q1[0], q1[1]);
+      ctx.lineTo(q2[0], q2[1]);
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
@@ -1052,12 +1077,8 @@
     const s = F / z;
     const ox = curveX(z);
     const oy = curveY(z);
-    const P = (r, a) => [CX + shakeX + (ox + Math.cos(a) * r) * s, CY + shakeY + (oy + Math.sin(a) * r) * s];
-    const PZ = (zz, r, a) => {
-      const q = Math.max(zz, CFG.zNear * 0.9);
-      const ss = F / q;
-      return [CX + shakeX + (curveX(q) + Math.cos(a) * r) * ss, CY + shakeY + (curveY(q) + Math.sin(a) * r) * ss];
-    };
+    const P = (r, phi) => surf(z, phi, TR - r);
+    const PZ = (zz, r, phi) => surf(zz, phi, TR - r);
     const fade = clamp((FAR_Z + 8 - z) / 12, 0, 1);
     ctx.globalAlpha = fade;
 
@@ -1077,7 +1098,7 @@
     // faint rim ring, so the depth of the barrier reads
     ctx.beginPath();
     for (let i = 0; i <= CFG.seg; i++) {
-      const a = (i / CFG.seg) * TAU;
+      const a = -PI + (i / CFG.seg) * TAU;
       const q = P(TR, a);
       if (i === 0) ctx.moveTo(q[0], q[1]);
       else ctx.lineTo(q[0], q[1]);
@@ -1092,10 +1113,10 @@
       const ha = 0.33;
       const depth = 1.1;
       w.parts.forEach((p, j) => {
-        const a = partAngle(w, p) + state.rot;
+        const a = wrapPI(partAngle(w, p) + state.rot - PI / 2);
         if (w.next && w.next.z < FAR_Z + 8) {
           const p2 = w.next.parts[j];
-          const a2 = partAngle(w.next, p2) + state.rot;
+          const a2 = a + wrapPI(partAngle(w.next, p2) - partAngle(w, p));
           ctx.beginPath();
           const M = 8;
           for (let m = 0; m <= M; m++) {
@@ -1149,7 +1170,7 @@
 
     const N = 10;
     for (const p of w.parts) {
-      const a0 = partAngle(w, p) + state.rot;
+      const a0 = wrapPI(partAngle(w, p) + state.rot - PI / 2);
       const hw = p.hw;
       const rIn = 0.12;
       ctx.beginPath();
@@ -1187,7 +1208,7 @@
       // boost pad lying flat on the tunnel floor
       const rp = TR * 0.985;
       const ph = Math.min(0.42, w.gw * 0.8);
-      const a = w.safe + state.rot;
+      const a = wrapPI(w.safe + state.rot - PI / 2);
       const z1 = z - 1.6;
       const z2 = z + 1.6;
       const c = [PZ(z1, rp, a - ph), PZ(z1, rp, a + ph), PZ(z2, rp, a + ph), PZ(z2, rp, a - ph)];
@@ -1332,7 +1353,7 @@
   for (let i = 0; i < 80; i++) {
     const a = rand(0, TAU);
     const r = Math.sqrt(Math.random()) * 0.82;
-    streaks.push({ x: Math.cos(a) * r * TR, y: Math.sin(a) * r * TR, z: rand(CFG.zNear, FAR_Z) });
+    streaks.push({ a, h: TR - r * TR, z: rand(CFG.zNear, FAR_Z) });
   }
 
   function updateStreaks(dt) {
@@ -1343,8 +1364,8 @@
       if (p.z < CFG.zNear) {
         const a = rand(0, TAU);
         const r = Math.sqrt(Math.random()) * 0.82;
-        p.x = Math.cos(a) * r * TR;
-        p.y = Math.sin(a) * r * TR;
+        p.a = a;
+        p.h = TR - r * TR;
         p.z = FAR_Z * rand(0.7, 1);
       }
     }
