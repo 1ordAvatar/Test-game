@@ -96,7 +96,7 @@
     flash: 0,
     flashCol: [255, 255, 255],
     particles: [],
-    best: { survival: 0, trial: 0 },
+    best: { survival: 0, trial: 0, classic: 0 },
     result: 0,
     newBest: false,
   };
@@ -414,6 +414,23 @@
 
   /* ------------------------------------------------------------------- ui */
 
+  (function addClassicMode() {
+    const modes = document.querySelector('.modes');
+    const src = document.querySelector('.mode[data-mode="survival"]');
+    if (!modes || !src || document.getElementById('bestClassic')) return;
+    const el = src.cloneNode(true);
+    el.dataset.mode = 'classic';
+    el.querySelector('.mode__name').textContent = '\u041a\u043b\u0430\u0441\u0441\u0438\u043a\u0430';
+    const b = el.querySelector('.mode__best b');
+    b.id = 'bestClassic';
+    el.querySelector('.mode__desc').textContent =
+      '\u0411\u0435\u0437 \u0442\u0430\u0439\u043c\u0435\u0440\u0430. \u0423\u0434\u0430\u0440 \u0431\u0435\u0437 \u0449\u0438\u0442\u0430 \u2014 \u043a\u043e\u043d\u0435\u0446 \u0437\u0430\u0435\u0437\u0434\u0430, \u0431\u0443\u0441\u0442\u044b \u0434\u0430\u044e\u0442 \u0449\u0438\u0442 \u0438 \u0443\u0441\u043a\u043e\u0440\u0435\u043d\u0438\u0435.';
+    modes.insertBefore(el, modes.firstChild);
+    src.style.gridColumn = '1 / -1';
+    src.querySelector('.mode__desc').textContent =
+      '\u0411\u0435\u0437 \u0431\u0443\u0441\u0442\u043e\u0432. \u0421\u043a\u043e\u0440\u043e\u0441\u0442\u044c \u0440\u0430\u0441\u0442\u0451\u0442 \u0431\u044b\u0441\u0442\u0440\u0435\u0435, \u043f\u0440\u0435\u043f\u044f\u0442\u0441\u0442\u0432\u0438\u0439 \u0431\u043e\u043b\u044c\u0448\u0435. \u041e\u0434\u0438\u043d \u0443\u0434\u0430\u0440 \u2014 \u043a\u043e\u043d\u0435\u0446.';
+  })();
+
   const ui = {
     hud: document.getElementById('hud'),
     dist: document.getElementById('hudDist'),
@@ -430,6 +447,7 @@
     overBest: document.getElementById('overBest'),
     overNote: document.getElementById('overNote'),
     bestSurvival: document.getElementById('bestSurvival'),
+    bestClassic: document.getElementById('bestClassic'),
     bestTrial: document.getElementById('bestTrial'),
     soundBtn: document.getElementById('soundBtn'),
     debug: document.getElementById('debug'),
@@ -457,7 +475,7 @@
   }
 
   function difficulty() {
-    return clamp(state.travel / 2400, 0, 1);
+    return clamp((state.travel * (state.mode === 'survival' ? 1.5 : 1)) / 2400, 0, 1);
   }
 
   const PI = Math.PI;
@@ -512,7 +530,7 @@
     if (state.wallCount === 0) safe = PLAYER_A;
     else safe = state.lastSafe + rand(-1.7, 1.7);
     state.lastSafe = safe;
-    const gate = state.wallCount > 0 && state.wallCount % 4 === 3;
+    const gate = state.mode !== 'survival' && state.wallCount > 0 && state.wallCount % 4 === 3;
     let kind = 'pillar';
     let spin = 0;
     if (state.wallCount > 0) {
@@ -537,7 +555,8 @@
       }
     }
     const parts = [];
-    if (kind === 'spin') {      parts.push({ o: 0, hw: 0.3 }, { o: PI, hw: 0.3 });
+    if (kind === 'spin') {
+      parts.push({ o: 0, hw: 0.3 }, { o: PI, hw: 0.3 });
     } else {
       const k = lerp(1, 1.3, d);
       OBSTACLES[kind].parts.forEach(([o, hw]) => {
@@ -561,7 +580,7 @@
 
   function intervalFor() {
     const t = clamp(state.travel / 2000, 0, 1);
-    const sec = lerp(1.55, 0.92, t);
+    const sec = lerp(1.55, 0.92, t) * (state.mode === 'survival' ? 0.85 : 1);
     return Math.max(9, state.speed * sec);
   }
 
@@ -647,7 +666,7 @@
     if (state.screen === 'over') return;
     state.screen = 'over';
     state.result = Math.floor(state.dist);
-    const key = state.mode === 'survival' ? 'survival' : 'trial';
+    const key = state.mode;
     if (state.result > state.best[key]) {
       state.best[key] = state.result;
       state.newBest = true;
@@ -674,6 +693,12 @@
 
   function updateBestLabels() {
     ui.bestSurvival.textContent = state.best.survival.toLocaleString('ru-RU');
+    if (ui.bestClassic) ui.bestClassic.textContent = state.best.classic.toLocaleString('ru-RU');
+    try {
+      localStorage.setItem('boostline-best', JSON.stringify(state.best));
+    } catch (err) {
+      /* noop */
+    }
     ui.bestTrial.textContent = state.best.trial.toLocaleString('ru-RU');
   }
 
@@ -739,7 +764,7 @@
       return;
     }
 
-    if (state.mode === 'survival') {
+    if (state.mode !== 'trial') {
       endGame();
       return;
     }
@@ -781,7 +806,7 @@
     if (state.screen !== 'playing') return;
 
     const t = clamp(state.runTime / 44, 0, 1);
-    const base = lerp(11, 33, t);
+    const base = state.mode === 'survival' ? lerp(13, 42, clamp(state.runTime / 36, 0, 1)) : lerp(11, 33, t);
     state.boost = Math.max(0, state.boost - dt / 2.6);
     state.slow = Math.min(1, state.slow + dt * 0.85);
     state.speed = base * (1 + 0.8 * state.boost) * state.slow;
@@ -1073,7 +1098,8 @@
           const a2 = partAngle(w.next, p2) + state.rot;
           ctx.beginPath();
           const M = 8;
-          for (let m = 0; m <= M; m++) {            const t = m / M;
+          for (let m = 0; m <= M; m++) {
+            const t = m / M;
             const q = PZ(lerp(z + depth * 0.5, w.next.z, t), rc, lerp(a, a2, t));
             if (m === 0) ctx.moveTo(q[0], q[1]);
             else ctx.lineTo(q[0], q[1]);
@@ -1516,6 +1542,12 @@
 
   /* ------------------------------------------------------------------ boot */
 
+  try {
+    const saved = JSON.parse(localStorage.getItem('boostline-best') || 'null');
+    if (saved) Object.assign(state.best, saved);
+  } catch (err) {
+    /* noop */
+  }
   resize();
   updateBestLabels();
   requestAnimationFrame(frame);
