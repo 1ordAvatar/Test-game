@@ -1,7 +1,7 @@
 'use strict';
 
 /* =========================================================================
-   BOOSTLINE â€” tunnel racer
+   BOOSTLINE \u2014 tunnel racer
    Pseudo-3D tunnel renderer on a 2D canvas. Everything is projected from a
    single pinhole camera; nothing is pre-rendered.
    ========================================================================= */
@@ -124,7 +124,7 @@
     canvas.style.width = W + 'px';
     canvas.style.height = H + 'px';
     CX = W / 2;
-    CY = H * 0.3;
+    CY = H * 0.4;
     F = 0.9 * Math.hypot(W, H);
     LAT = clamp((0.32 * W) / (F / CFG.playerZ), 0.32, 0.74);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -149,8 +149,8 @@
 
   const camX = () => 0;
   const PLAYER_A = Math.PI / 2;
-  const TR = 1.8;
-  const playerR = () => clamp((H * 0.85 - CY) / (F / CFG.playerZ), 0.2, TR * 0.85);
+  const TR = 1.6;
+  const playerR = () => clamp((H * 0.8 - CY) / (F / CFG.playerZ), 0.2, TR * 0.85);
   const angDiff = (a, b) => {
     let d = (a - b) % TAU;
     if (d > Math.PI) d -= TAU;
@@ -537,8 +537,7 @@
       }
     }
     const parts = [];
-    if (kind === 'spin') {
-      parts.push({ o: 0, hw: 0.3 }, { o: PI, hw: 0.3 });
+    if (kind === 'spin') {      parts.push({ o: 0, hw: 0.3 }, { o: PI, hw: 0.3 });
     } else {
       const k = lerp(1, 1.3, d);
       OBSTACLES[kind].parts.forEach(([o, hw]) => {
@@ -658,15 +657,15 @@
     Sound.stopEngine();
     Sound.over();
 
-    ui.overEyebrow.textContent = 'Ð—Ð°ÐµÐ·Ð´ Ð¾ÐºÐ¾Ð½Ñ‡ÐµÐ½';
-    ui.overTitle.textContent = state.mode === 'trial' ? 'Ð’Ñ€ÐµÐ¼Ñ Ð²Ñ‹ÑˆÐ»Ð¾' : 'Ð¡Ñ‚Ð¾Ð»ÐºÐ½Ð¾Ð²ÐµÐ½Ð¸Ðµ';
+    ui.overEyebrow.textContent = '\u0417\u0430\u0435\u0437\u0434 \u043e\u043a\u043e\u043d\u0447\u0435\u043d';
+    ui.overTitle.textContent = state.mode === 'trial' ? '\u0412\u0440\u0435\u043c\u044f \u0432\u044b\u0448\u043b\u043e' : '\u0421\u0442\u043e\u043b\u043a\u043d\u043e\u0432\u0435\u043d\u0438\u0435';
     ui.overDist.textContent = state.result.toLocaleString('ru-RU');
     ui.overBest.textContent = state.best[key].toLocaleString('ru-RU');
     const diff = state.best[key] - state.result;
     ui.overNote.textContent = state.newBest
-      ? 'ÐÐ¾Ð²Ñ‹Ð¹ Ñ€ÐµÐºÐ¾Ñ€Ð´'
+      ? '\u041d\u043e\u0432\u044b\u0439 \u0440\u0435\u043a\u043e\u0440\u0434'
       : diff > 0
-        ? `Ð´Ð¾ Ñ€ÐµÐºÐ¾Ñ€Ð´Ð° ${diff.toLocaleString('ru-RU')} Ð¼`
+        ? `\u0434\u043e \u0440\u0435\u043a\u043e\u0440\u0434\u0430 ${diff.toLocaleString('ru-RU')} \u043c`
         : '';
     show(ui.over, true);
     show(ui.hud, false);
@@ -1074,8 +1073,7 @@
           const a2 = partAngle(w.next, p2) + state.rot;
           ctx.beginPath();
           const M = 8;
-          for (let m = 0; m <= M; m++) {
-            const t = m / M;
+          for (let m = 0; m <= M; m++) {            const t = m / M;
             const q = PZ(lerp(z + depth * 0.5, w.next.z, t), rc, lerp(a, a2, t));
             if (m === 0) ctx.moveTo(q[0], q[1]);
             else ctx.lineTo(q[0], q[1]);
@@ -1160,12 +1158,12 @@
     }
 
     if (w.gate) {
-      // boost pad lying flat on the track surface in the player's lane
-      const rp = playerR() + 0.05;
-      const ph = Math.min(0.4, w.gw * 0.75);
+      // boost pad lying flat on the tunnel floor
+      const rp = TR * 0.985;
+      const ph = Math.min(0.42, w.gw * 0.8);
       const a = w.safe + state.rot;
-      const z1 = z - 1.3;
-      const z2 = z + 1.3;
+      const z1 = z - 1.6;
+      const z2 = z + 1.6;
       const c = [PZ(z1, rp, a - ph), PZ(z1, rp, a + ph), PZ(z2, rp, a + ph), PZ(z2, rp, a - ph)];
       ctx.beginPath();
       c.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
@@ -1178,10 +1176,10 @@
       ctx.strokeStyle = rgba(col.accent, 0.95);
       ctx.lineWidth = Math.max(1.2, s * 0.014);
       ctx.stroke();
-      const off = (state.travel * 0.5) % 0.9;
+      const off = (state.travel * 0.5) % 1.0;
       ctx.lineCap = 'round';
-      for (let t = 0; t < 3; t++) {
-        const zc = z1 + 0.3 + t * 0.9 + off;
+      for (let t = 0; t < 4; t++) {
+        const zc = z1 + 0.3 + t * 1.0 + off;
         if (zc > z2) continue;
         const l = PZ(zc - 0.35, rp, a - ph * 0.85);
         const m = PZ(zc, rp, a);
@@ -1470,7 +1468,7 @@
     Sound.init();
     const on = Sound.toggle();
     ui.soundBtn.setAttribute('aria-pressed', String(on));
-    ui.soundBtn.setAttribute('aria-label', on ? 'Ð—Ð²ÑƒÐº Ð²ÐºÐ»ÑŽÑ‡Ñ‘Ð½' : 'Ð—Ð²ÑƒÐº Ð²Ñ‹ÐºÐ»ÑŽÑ‡ÐµÐ½');
+    ui.soundBtn.setAttribute('aria-label', on ? '\u0417\u0432\u0443\u043a \u0432\u043a\u043b\u044e\u0447\u0451\u043d' : '\u0417\u0432\u0443\u043a \u0432\u044b\u043a\u043b\u044e\u0447\u0435\u043d');
   }
   ui.soundBtn.addEventListener('click', toggleSound);
 
