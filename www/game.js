@@ -1,7 +1,7 @@
 'use strict';
 
 /* =========================================================================
-   BOOSTLINE — tunnel racer
+   BOOSTLINE â€” tunnel racer
    Pseudo-3D tunnel renderer on a 2D canvas. Everything is projected from a
    single pinhole camera; nothing is pre-rendered.
    ========================================================================= */
@@ -473,6 +473,38 @@
     return w.safe + p.o + (w.spin ? w.spin * (state.runTime - w.t0) : 0);
   }
 
+  function spawnSpiral(z, d) {
+    const n = d > 0.45 && Math.random() < 0.5 ? 3 : 2;
+    const rings = 6 + Math.floor(rand(0, 3));
+    const dz = lerp(7.5, 6, d);
+    const step = (Math.random() < 0.5 ? -1 : 1) * lerp(0.35, 0.5, d);
+    const base = state.lastSafe - PI / n;
+    let prev = null;
+    for (let k = 0; k < rings; k++) {
+      const parts = [];
+      for (let j = 0; j < n; j++) parts.push({ o: base + (j * TAU) / n + k * step, hw: 0.36 });
+      const w = {
+        z: z + k * dz,
+        safe: 0,
+        gw: 0.4,
+        gate: false,
+        kind: 'cube',
+        spin: 0,
+        t0: state.runTime,
+        done: false,
+        parts,
+        next: null,
+      };
+      if (prev) prev.next = w;
+      prev = w;
+      state.walls.push(w);
+    }
+    state.lastSafe += (rings - 1) * step;
+    state.chainExtra = (rings - 1) * dz;
+    state.walls.sort((a, b) => a.z - b.z);
+    state.wallCount++;
+  }
+
   function spawnWall(z) {
     const d = difficulty();
     const g = state.wallCount === 0 ? 1.0 : lerp(0.62, 0.36, d);
@@ -494,6 +526,10 @@
           kind = n;
           break;
         }
+      }
+      if (!gate && d > 0.06 && Math.random() < 0.17) {
+        spawnSpiral(z, d);
+        return;
       }
       if (!gate && d > 0.15 && Math.random() < 0.22) {
         kind = 'spin';
@@ -547,8 +583,10 @@
     state.p = 0;
     state.pTarget = 0;
     state.rot = 0;
-    state.rotTarget = 0;    state.lastSafe = PLAYER_A;
+    state.rotTarget = 0;
+    state.lastSafe = PLAYER_A;
     state.walls.length = 0;
+    state.chainExtra = 0;
     state.wallCount = 0;
     state.shield = false;
     state.timeLeft = CFG.trialStart;
@@ -620,15 +658,15 @@
     Sound.stopEngine();
     Sound.over();
 
-    ui.overEyebrow.textContent = 'Заезд окончен';
-    ui.overTitle.textContent = state.mode === 'trial' ? 'Время вышло' : 'Столкновение';
+    ui.overEyebrow.textContent = 'Ð—Ð°ÐµÐ·Ð´ Ð¾ÐºÐ¾Ð½Ñ‡ÐµÐ½';
+    ui.overTitle.textContent = state.mode === 'trial' ? 'Ð’Ñ€ÐµÐ¼Ñ Ð²Ñ‹ÑˆÐ»Ð¾' : 'Ð¡Ñ‚Ð¾Ð»ÐºÐ½Ð¾Ð²ÐµÐ½Ð¸Ðµ';
     ui.overDist.textContent = state.result.toLocaleString('ru-RU');
     ui.overBest.textContent = state.best[key].toLocaleString('ru-RU');
     const diff = state.best[key] - state.result;
     ui.overNote.textContent = state.newBest
-      ? 'Новый рекорд'
+      ? 'ÐÐ¾Ð²Ñ‹Ð¹ Ñ€ÐµÐºÐ¾Ñ€Ð´'
       : diff > 0
-        ? `до рекорда ${diff.toLocaleString('ru-RU')} м`
+        ? `Ð´Ð¾ Ñ€ÐµÐºÐ¾Ñ€Ð´Ð° ${diff.toLocaleString('ru-RU')} Ð¼`
         : '';
     show(ui.over, true);
     show(ui.hud, false);
@@ -747,7 +785,7 @@
     const base = lerp(11, 33, t);
     state.boost = Math.max(0, state.boost - dt / 2.6);
     state.slow = Math.min(1, state.slow + dt * 0.85);
-    state.speed = base * (1 + 0.62 * state.boost) * state.slow;
+    state.speed = base * (1 + 0.8 * state.boost) * state.slow;
     state.travel += state.speed * dt;
     state.dist = state.travel * 4;
     state.runTime += dt;
@@ -795,7 +833,8 @@
 
     if (state.travel > state.nextSpawn) {
       spawnWall(FAR_Z);
-      state.nextSpawn = state.travel + intervalFor();
+      state.nextSpawn = state.travel + intervalFor() + (state.chainExtra || 0);
+      state.chainExtra = 0;
     }
 
     if (state.mode === 'trial') {
@@ -965,6 +1004,24 @@
     ctx.globalAlpha = 1;
   }
 
+  const HOTS = [[255, 70, 70], [255, 214, 10], [60, 255, 130], [255, 120, 20], [200, 80, 255], [0, 200, 255]];
+  const FADE_DIST = 5000;
+  const FADE_MAX = 0.9;
+  let hotCur = HOTS[0].slice();
+
+  function pickHot(col) {
+    let best = HOTS[0];
+    let bd = -1;
+    for (const h of HOTS) {
+      const d = Math.hypot(h[0] - col.line[0], h[1] - col.line[1], h[2] - col.line[2]) + 0.6 * Math.hypot(h[0] - col.bg[0], h[1] - col.bg[1], h[2] - col.bg[2]);
+      if (d > bd) {
+        bd = d;
+        best = h;
+      }
+    }
+    return best;
+  }
+
   function drawWall(w, col) {
     const z = w.z;
     if (z < CFG.zNear * 0.9 || z > FAR_Z + 8) return;
@@ -972,13 +1029,26 @@
     const ox = curveX(z);
     const oy = curveY(z);
     const P = (r, a) => [CX + shakeX + (ox + Math.cos(a) * r) * s, CY + shakeY + (oy + Math.sin(a) * r) * s];
+    const PZ = (zz, r, a) => {
+      const q = Math.max(zz, CFG.zNear * 0.9);
+      const ss = F / q;
+      return [CX + shakeX + (curveX(q) + Math.cos(a) * r) * ss, CY + shakeY + (curveY(q) + Math.sin(a) * r) * ss];
+    };
     const fade = clamp((FAR_Z + 8 - z) / 12, 0, 1);
     ctx.globalAlpha = fade;
 
+    const blend = clamp(state.dist / FADE_DIST, 0, 1) * FADE_MAX;
+    const hot = hotCur;
+    const strokeC = mix(hot, col.line, blend);
+    const white = [255, 255, 255];
     const bgLum = 0.2126 * col.bg[0] + 0.7152 * col.bg[1] + 0.0722 * col.bg[2];
     const isLight = bgLum > 110;
-    const faceA = isLight ? mix(col.bg, [255, 255, 255], 0.7) : mix(col.bg, col.line, 0.16);
-    const faceB = isLight ? mix(col.bg, [255, 255, 255], 0.5) : mix(col.bg, col.line, 0.07);
+    const faceA = isLight ? mix(col.bg, white, 0.7) : mix(col.bg, col.line, 0.16);
+    const faceB = isLight ? mix(col.bg, white, 0.5) : mix(col.bg, col.line, 0.07);
+    const fillOut = mix(mix(col.bg, hot, isLight ? 0.18 : 0.28), faceB, blend);
+    const fillIn = mix(mix(col.bg, hot, isLight ? 0.4 : 0.5), faceA, blend);
+    const sAlpha = lerp(0.95, 0.65, blend);
+    const lwB = Math.max(1.4, Math.min(3.4, s * 0.03));
 
     // faint rim ring, so the depth of the barrier reads
     ctx.beginPath();
@@ -988,16 +1058,76 @@
       if (i === 0) ctx.moveTo(q[0], q[1]);
       else ctx.lineTo(q[0], q[1]);
     }
-    ctx.strokeStyle = rgba(col.accent, 0.22);
+    ctx.strokeStyle = rgba(col.accent, 0.18);
     ctx.lineWidth = Math.max(1, Math.min(3, s * 0.008));
     ctx.stroke();
+
+    if (w.kind === 'cube') {
+      const rc = playerR();
+      const rs = 0.15;
+      const ha = 0.33;
+      const depth = 1.1;
+      w.parts.forEach((p, j) => {
+        const a = partAngle(w, p) + state.rot;
+        if (w.next && w.next.z < FAR_Z + 8) {
+          const p2 = w.next.parts[j];
+          const a2 = partAngle(w.next, p2) + state.rot;
+          ctx.beginPath();
+          const M = 8;
+          for (let m = 0; m <= M; m++) {
+            const t = m / M;
+            const q = PZ(lerp(z + depth * 0.5, w.next.z, t), rc, lerp(a, a2, t));
+            if (m === 0) ctx.moveTo(q[0], q[1]);
+            else ctx.lineTo(q[0], q[1]);
+          }
+          ctx.lineCap = 'round';
+          ctx.strokeStyle = rgba(strokeC, 0.18 * sAlpha);
+          ctx.lineWidth = lwB * 3.2;
+          ctx.stroke();
+          ctx.strokeStyle = rgba(strokeC, 0.7 * sAlpha);
+          ctx.lineWidth = Math.max(1, lwB * 0.8);
+          ctx.stroke();
+        }
+        const rr = [rc - rs, rc + rs];
+        const aa = [a - ha, a + ha];
+        const front = [[rr[0], aa[0]], [rr[1], aa[0]], [rr[1], aa[1]], [rr[0], aa[1]]].map(([r, an]) => PZ(z, r, an));
+        const back = [[rr[0], aa[0]], [rr[1], aa[0]], [rr[1], aa[1]], [rr[0], aa[1]]].map(([r, an]) => PZ(z + depth, r, an));
+        ctx.lineJoin = 'round';
+        for (let e = 0; e < 4; e++) {
+          const e2 = (e + 1) % 4;
+          ctx.beginPath();
+          ctx.moveTo(front[e][0], front[e][1]);
+          ctx.lineTo(front[e2][0], front[e2][1]);
+          ctx.lineTo(back[e2][0], back[e2][1]);
+          ctx.lineTo(back[e][0], back[e][1]);
+          ctx.closePath();
+          ctx.fillStyle = rgba(fillIn, 0.85);
+          ctx.fill();
+          ctx.strokeStyle = rgba(strokeC, 0.55 * sAlpha);
+          ctx.lineWidth = Math.max(1, lwB * 0.6);
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        front.forEach((q, e) => (e ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+        ctx.closePath();
+        ctx.fillStyle = rgba(mix(fillOut, strokeC, 0.18), 1);
+        ctx.fill();
+        ctx.strokeStyle = rgba(strokeC, 0.22);
+        ctx.lineWidth = lwB * 3;
+        ctx.stroke();
+        ctx.strokeStyle = rgba(strokeC, sAlpha);
+        ctx.lineWidth = lwB;
+        ctx.stroke();
+      });
+      ctx.globalAlpha = 1;
+      return;
+    }
 
     const N = 10;
     for (const p of w.parts) {
       const a0 = partAngle(w, p) + state.rot;
       const hw = p.hw;
       const rIn = 0.12;
-      // spike: wide at the tunnel wall, narrowing toward the centre
       ctx.beginPath();
       let q = P(TR * 1.04, a0 - hw);
       ctx.moveTo(q[0], q[1]);
@@ -1011,59 +1141,66 @@
       ctx.lineTo(q[0], q[1]);
       ctx.closePath();
       const g = ctx.createLinearGradient(...P(TR, a0), ...P(rIn, a0));
-      g.addColorStop(0, rgba(faceB, 1));
-      g.addColorStop(1, rgba(faceA, 1));
+      g.addColorStop(0, rgba(fillOut, 1));
+      g.addColorStop(1, rgba(fillIn, 1));
       ctx.fillStyle = g;
       ctx.fill();
       ctx.lineJoin = 'round';
-      ctx.strokeStyle = rgba(col.accent, 0.2);
+      ctx.strokeStyle = rgba(strokeC, 0.2 * sAlpha);
       ctx.lineWidth = Math.max(4, Math.min(12, s * 0.1));
       ctx.stroke();
-      ctx.strokeStyle = rgba(w.spin ? col.edge : col.accent, 0.95);
-      ctx.lineWidth = Math.max(1.4, Math.min(3.4, s * 0.03));
+      ctx.strokeStyle = rgba(w.spin ? mix(mix(hot, white, 0.5), col.edge, blend) : strokeC, sAlpha);
+      ctx.lineWidth = lwB;
       ctx.stroke();
-      // hot tip
       const tip = P(rIn, a0);
       ctx.beginPath();
       ctx.arc(tip[0], tip[1], Math.max(1.5, s * 0.025), 0, TAU);
-      ctx.fillStyle = rgba(col.edge, 0.95);
+      ctx.fillStyle = rgba(mix(white, col.edge, blend), 0.95);
       ctx.fill();
     }
 
     if (w.gate) {
-      const c = P(playerR(), w.safe + state.rot);
-      const r = 0.15 * s;
-      if (r > 1.2) {
+      // boost pad lying flat on the track surface in the player's lane
+      const rp = playerR() + 0.05;
+      const ph = Math.min(0.4, w.gw * 0.75);
+      const a = w.safe + state.rot;
+      const z1 = z - 1.3;
+      const z2 = z + 1.3;
+      const c = [PZ(z1, rp, a - ph), PZ(z1, rp, a + ph), PZ(z2, rp, a + ph), PZ(z2, rp, a - ph)];
+      ctx.beginPath();
+      c.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1])));
+      ctx.closePath();
+      ctx.fillStyle = rgba(col.accent, 0.28);
+      ctx.fill();
+      ctx.strokeStyle = rgba(col.accent, 0.25);
+      ctx.lineWidth = Math.max(4, s * 0.05);
+      ctx.stroke();
+      ctx.strokeStyle = rgba(col.accent, 0.95);
+      ctx.lineWidth = Math.max(1.2, s * 0.014);
+      ctx.stroke();
+      const off = (state.travel * 0.5) % 0.9;
+      ctx.lineCap = 'round';
+      for (let t = 0; t < 3; t++) {
+        const zc = z1 + 0.3 + t * 0.9 + off;
+        if (zc > z2) continue;
+        const l = PZ(zc - 0.35, rp, a - ph * 0.85);
+        const m = PZ(zc, rp, a);
+        const r2 = PZ(zc - 0.35, rp, a + ph * 0.85);
         ctx.beginPath();
-        ctx.arc(c[0], c[1], r * 1.55, 0, TAU);
-        ctx.strokeStyle = rgba(col.accent, 0.16);
-        ctx.lineWidth = Math.max(1, r * 0.1);
+        ctx.moveTo(l[0], l[1]);
+        ctx.lineTo(m[0], m[1]);
+        ctx.lineTo(r2[0], r2[1]);
+        ctx.strokeStyle = rgba(col.edge, 0.9);
+        ctx.lineWidth = Math.max(1.2, s * 0.016);
         ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(c[0], c[1], r, 0, TAU);
-        ctx.strokeStyle = rgba(col.accent, 0.95);
-        ctx.lineWidth = Math.max(1.2, r * 0.14);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.arc(c[0], c[1], r * 0.55, 0, TAU);
-        ctx.fillStyle = rgba(col.accent, 0.28);
-        ctx.fill();
-        const spin = state.travel * 0.6;
-        ctx.strokeStyle = rgba(col.accent, 0.7);
-        ctx.lineWidth = Math.max(1, r * 0.1);
-        for (let i = 0; i < 4; i++) {
-          const a = spin + (i * TAU) / 4;
-          ctx.beginPath();
-          ctx.moveTo(c[0] + Math.cos(a) * r * 1.2, c[1] + Math.sin(a) * r * 1.2);
-          ctx.lineTo(c[0] + Math.cos(a) * r * 1.5, c[1] + Math.sin(a) * r * 1.5);
-          ctx.stroke();
-        }
       }
     }
     ctx.globalAlpha = 1;
   }
 
   function drawWalls(col) {
+    const target = pickHot(THEMES[state.themeIdx]);
+    hotCur = mix(hotCur, target, 0.06);
     for (let i = state.walls.length - 1; i >= 0; i--) drawWall(state.walls[i], col);
   }
 
@@ -1081,7 +1218,9 @@
       ctx.arc(0, 0, 30 + Math.sin(state.travel * 2) * 3, 0, TAU);
       ctx.fillStyle = rgba(col.accent, 0.08);
       ctx.fill();
-    }    ctx.beginPath();
+    }
+
+    ctx.beginPath();
     ctx.moveTo(0, -12);
     ctx.lineTo(8.5, 0);
     ctx.lineTo(0, 12);
@@ -1331,7 +1470,7 @@
     Sound.init();
     const on = Sound.toggle();
     ui.soundBtn.setAttribute('aria-pressed', String(on));
-    ui.soundBtn.setAttribute('aria-label', on ? 'Звук включён' : 'Звук выключен');
+    ui.soundBtn.setAttribute('aria-label', on ? 'Ð—Ð²ÑƒÐº Ð²ÐºÐ»ÑŽÑ‡Ñ‘Ð½' : 'Ð—Ð²ÑƒÐº Ð²Ñ‹ÐºÐ»ÑŽÑ‡ÐµÐ½');
   }
   ui.soundBtn.addEventListener('click', toggleSound);
 
