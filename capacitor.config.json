@@ -1,0 +1,8 @@
+{
+  "appId": "com.example.boostline",
+  "appName": "Boostline",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#050810"
+  }
+}
