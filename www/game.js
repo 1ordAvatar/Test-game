@@ -124,7 +124,7 @@
     canvas.style.width = W + 'px';
     canvas.style.height = H + 'px';
     CX = W / 2;
-    CY = H * 0.4;
+    CY = H * 0.3;
     F = 0.9 * Math.hypot(W, H);
     LAT = clamp((0.32 * W) / (F / CFG.playerZ), 0.32, 0.74);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -149,8 +149,8 @@
 
   const camX = () => 0;
   const PLAYER_A = Math.PI / 2;
-  const TR = 1.6;
-  const playerR = () => clamp((H * 0.8 - CY) / (F / CFG.playerZ), 0.2, TR * 0.85);
+  const TR = 1.8;
+  const playerR = () => clamp((H * 0.85 - CY) / (F / CFG.playerZ), 0.2, TR * 0.85);
   const angDiff = (a, b) => {
     let d = (a - b) % TAU;
     if (d > Math.PI) d -= TAU;
