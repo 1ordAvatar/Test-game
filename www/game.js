@@ -124,7 +124,7 @@
     canvas.style.width = W + 'px';
     canvas.style.height = H + 'px';
     CX = W / 2;
-    CY = H * 0.5;
+    CY = H * 0.4;
     F = 0.9 * Math.hypot(W, H);
     LAT = clamp((0.32 * W) / (F / CFG.playerZ), 0.32, 0.74);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -149,6 +149,8 @@
 
   const camX = () => 0;
   const PLAYER_A = Math.PI / 2;
+  const TR = 1.6;
+  const playerR = () => clamp((H * 0.8 - CY) / (F / CFG.playerZ), 0.2, TR * 0.85);
   const angDiff = (a, b) => {
     let d = (a - b) % TAU;
     if (d > Math.PI) d -= TAU;
@@ -545,8 +547,7 @@
     state.p = 0;
     state.pTarget = 0;
     state.rot = 0;
-    state.rotTarget = 0;
-    state.lastSafe = PLAYER_A;
+    state.rotTarget = 0;    state.lastSafe = PLAYER_A;
     state.walls.length = 0;
     state.wallCount = 0;
     state.shield = false;
@@ -671,8 +672,8 @@
     state.gates++;
     if (state.mode === 'trial') state.timeLeft = Math.min(state.timeLeft + 3.4, 99);
     const sa = wall.safe + state.rot;
-    const x = projX(curveX(wall.z) + Math.cos(sa) * 0.45, wall.z);
-    const y = projY(curveY(wall.z) + Math.sin(sa) * 0.45, wall.z);
+    const x = projX(curveX(wall.z) + Math.cos(sa) * playerR(), wall.z);
+    const y = projY(curveY(wall.z) + Math.sin(sa) * playerR(), wall.z);
     burst(x, y, colors().accent, 16, 240);
     flash(0.22, colors().accent);
     Sound.gate();
@@ -681,8 +682,8 @@
   function onHit(wall) {
     state.crashes++;
     shake(16);
-    const x = projX(curveX(wall.z), wall.z) + Math.cos(PLAYER_A) * CFG.playerY * (F / wall.z);
-    const y = projY(curveY(wall.z), wall.z) + Math.sin(PLAYER_A) * CFG.playerY * (F / wall.z);
+    const x = projX(curveX(wall.z), wall.z) + Math.cos(PLAYER_A) * playerR() * (F / wall.z);
+    const y = projY(curveY(wall.z), wall.z) + Math.sin(PLAYER_A) * playerR() * (F / wall.z);
     burst(x, y, [255, 255, 255], 26, 340);
     Sound.crash();
 
@@ -763,8 +764,14 @@
     let dir = 0;
     if (keys.left) dir -= 1;
     if (keys.right) dir += 1;
-    if (tilt.ok) state.rotTarget = (tilt.val - tilt.zero) * 3.5;
-    else if (dir) state.rotTarget += dir * 3.0 * dt;
+    let rate;
+    if (tilt.ok) {
+      const tv = tilt.val - tilt.zero;
+      rate = clamp(Math.sign(tv) * Math.max(0, Math.abs(tv) - 0.06) * 7, -5.5, 5.5);
+    } else {
+      rate = dir * 3.0 + pointerRate.v;
+    }
+    state.rotTarget += rate * dt;
     state.rot += (state.rotTarget - state.rot) * Math.min(1, dt * 14);
 
     // walls
@@ -857,7 +864,7 @@
     for (let k = 0; k < CFG.ringMax; k++) {
       const z = near + k * CFG.ringSpacing - scroll;
       if (z < near * 0.92) continue;
-      const rad = 1 + 0.03 * Math.sin(z * 0.11 - state.travel * 0.45);
+      const rad = TR * (1 + 0.03 * Math.sin(z * 0.11 - state.travel * 0.45));
       const ang = roll;
       const ca = Math.cos(ang);
       const sa = Math.sin(ang);
@@ -977,7 +984,7 @@
     ctx.beginPath();
     for (let i = 0; i <= CFG.seg; i++) {
       const a = (i / CFG.seg) * TAU;
-      const q = P(1, a);
+      const q = P(TR, a);
       if (i === 0) ctx.moveTo(q[0], q[1]);
       else ctx.lineTo(q[0], q[1]);
     }
@@ -989,13 +996,13 @@
     for (const p of w.parts) {
       const a0 = partAngle(w, p) + state.rot;
       const hw = p.hw;
-      const rIn = 0.2;
+      const rIn = 0.12;
       // spike: wide at the tunnel wall, narrowing toward the centre
       ctx.beginPath();
-      let q = P(1.04, a0 - hw);
+      let q = P(TR * 1.04, a0 - hw);
       ctx.moveTo(q[0], q[1]);
       for (let i = 1; i <= N; i++) {
-        q = P(1.04, a0 - hw + (2 * hw * i) / N);
+        q = P(TR * 1.04, a0 - hw + (2 * hw * i) / N);
         ctx.lineTo(q[0], q[1]);
       }
       q = P(rIn, a0 + hw * 0.3);
@@ -1003,7 +1010,7 @@
       q = P(rIn, a0 - hw * 0.3);
       ctx.lineTo(q[0], q[1]);
       ctx.closePath();
-      const g = ctx.createLinearGradient(...P(1, a0), ...P(rIn, a0));
+      const g = ctx.createLinearGradient(...P(TR, a0), ...P(rIn, a0));
       g.addColorStop(0, rgba(faceB, 1));
       g.addColorStop(1, rgba(faceA, 1));
       ctx.fillStyle = g;
@@ -1024,7 +1031,7 @@
     }
 
     if (w.gate) {
-      const c = P(0.5, w.safe + state.rot);
+      const c = P(playerR(), w.safe + state.rot);
       const r = 0.15 * s;
       if (r > 1.2) {
         ctx.beginPath();
@@ -1063,7 +1070,7 @@
   function drawPlayer(col) {
     const s = F / CFG.playerZ;
     const x = CX + shakeX + curveX(CFG.playerZ) * s;
-    const y = CY + shakeY + (curveY(CFG.playerZ) + CFG.playerY) * s;
+    const y = CY + shakeY + (curveY(CFG.playerZ) + playerR()) * s;
     const glow = state.boost > 0.05;
 
     ctx.save();
@@ -1074,9 +1081,7 @@
       ctx.arc(0, 0, 30 + Math.sin(state.travel * 2) * 3, 0, TAU);
       ctx.fillStyle = rgba(col.accent, 0.08);
       ctx.fill();
-    }
-
-    ctx.beginPath();
+    }    ctx.beginPath();
     ctx.moveTo(0, -12);
     ctx.lineTo(8.5, 0);
     ctx.lineTo(0, 12);
@@ -1164,7 +1169,7 @@
   for (let i = 0; i < 80; i++) {
     const a = rand(0, TAU);
     const r = Math.sqrt(Math.random()) * 0.82;
-    streaks.push({ x: Math.cos(a) * r, y: Math.sin(a) * r, z: rand(CFG.zNear, FAR_Z) });
+    streaks.push({ x: Math.cos(a) * r * TR, y: Math.sin(a) * r * TR, z: rand(CFG.zNear, FAR_Z) });
   }
 
   function updateStreaks(dt) {
@@ -1175,8 +1180,8 @@
       if (p.z < CFG.zNear) {
         const a = rand(0, TAU);
         const r = Math.sqrt(Math.random()) * 0.82;
-        p.x = Math.cos(a) * r;
-        p.y = Math.sin(a) * r;
+        p.x = Math.cos(a) * r * TR;
+        p.y = Math.sin(a) * r * TR;
         p.z = FAR_Z * rand(0.7, 1);
       }
     }
@@ -1186,6 +1191,7 @@
 
   const keys = { left: false, right: false };
   const tilt = { ok: false, val: 0, zero: 0, f: 0 };
+  const pointerRate = { v: 0 };
 
   function onOrient(e) {
     if (e.gamma == null && e.beta == null) return;
@@ -1284,7 +1290,7 @@
     if (state.screen !== 'playing' || tilt.ok) return;
     if (drag.active && e.pointerId === drag.id) {
       const dx = e.clientX - drag.x;
-      state.rotTarget = drag.p + (dx / (W * 0.4)) * PI;
+      pointerRate.v = clamp(dx / (W * 0.2), -1, 1) * 3.5;
     } else if (e.pointerType === 'mouse') {
       setFromMouse(e.clientX);
     }
@@ -1292,12 +1298,13 @@
 
   function setFromMouse(clientX) {
     const nx = clamp((clientX - CX) / (0.4 * W), -1, 1);
-    state.rotTarget = nx * PI;
+    pointerRate.v = Math.abs(nx) < 0.08 ? 0 : nx * 3.5;
   }
 
   function releasePointer() {
     drag.active = false;
     drag.id = -1;
+    pointerRate.v = 0;
   }
   canvas.addEventListener('pointerup', releasePointer);
   canvas.addEventListener('pointercancel', releasePointer);
